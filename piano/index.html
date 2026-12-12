@@ -28,7 +28,8 @@ body { font-family: var(--font-body); font-size: 15px; line-height: 1.5; -webkit
 .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; }
 h1 { font-family: var(--font-hw); font-weight: 600; font-size: 28px; letter-spacing: .02em; margin: 0; text-wrap: balance; }
-.status button { font-size: 12px; padding: 3px 10px; }
+.status button, .status select { font-size: 12px; padding: 3px 8px; }
+.dot.hit { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
 [hidden] { display: none !important; }
 .status { font-family: var(--font-data); font-size: 12px; color: var(--ink-quiet); display: flex; align-items: center; gap: 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
@@ -62,7 +63,7 @@ kbd { font-family: var(--font-data); font-size: 12px; background: #222; border: 
 <div class="wrap">
   <header>
     <h1>Reface CP · Live</h1>
-    <div class="status"><span class="dot" id="midiDot"></span><span id="midiText">Looking for MIDI…</span><button id="midiRetry" hidden>Connect</button></div>
+    <div class="status"><span class="dot" id="midiDot"></span><span id="midiText">Looking for MIDI…</span><select id="midiIn" aria-label="MIDI input" hidden></select><button id="midiRetry" hidden>Connect</button></div>
   </header>
 
   <div class="device-scroll"><svg id="device" viewBox="0 0 1024 350" role="img" aria-label="Yamaha Reface CP, top view, keys light up as you play"></svg></div>
@@ -385,15 +386,31 @@ const onMessage = m => { const [st, d1, d2] = m.data, cmd = st & 0xf0;
   else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
   else if (cmd === 0xb0 && d1 === 64) pedal(d2 >= 64);
   else if (cmd === 0xb0 && (d1 === 120 || d1 === 123)) { state.held.clear(); state.sustained.clear(); render(); } };
-const bindInputs = access => { const names = [];
-  access.inputs.forEach(inp => { names.push(inp.name); inp.onmidimessage = onMessage; });
+const inSel = document.getElementById('midiIn');
+let midi = null, pulseTimer = null;
+const pulse = () => { dot.classList.add('hit'); clearTimeout(pulseTimer); pulseTimer = setTimeout(() => dot.classList.remove('hit'), 120); };
+const savedInput = () => { try { return localStorage.getItem('piano.input'); } catch (e) { return null; } };
+const bindInputs = access => {
+  const inputs = [...access.inputs.values()];
+  const names = inputs.map(i => i.name);
   const cp = names.find(n => /reface/i.test(n));
+  // keep the user's choice if that input is still there, else prefer the CP, else listen to everything
+  let pick = inSel.value || savedInput();
+  if (!pick || (pick !== '*' && !names.includes(pick))) pick = cp || '*';
+  if (cp && !savedInput() && pick === '*') pick = cp;
+  inSel.innerHTML = '';
+  [['*', 'All inputs'], ...names.map(n => [n, n])].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; inSel.appendChild(o); });
+  inSel.value = pick; inSel.hidden = names.length === 0;
+  inputs.forEach(inp => { inp.onmidimessage = (pick === '*' || inp.name === pick) ? (m => { pulse(); onMessage(m); }) : null; });
   dot.classList.toggle('on', names.length > 0);
-  mtext.textContent = cp ? 'Connected: ' + cp : names.length ? 'Connected: ' + names.join(', ') : 'No MIDI keyboard found. Plug the CP in over USB.'; };
+  mtext.textContent = !names.length ? 'No MIDI devices found. Plug the CP in over USB and switch it on.'
+    : cp ? 'Listening to' : 'Reface CP not found. Listening to';
+};
+inSel.addEventListener('change', () => { try { localStorage.setItem('piano.input', inSel.value); } catch (e) {} if (midi) bindInputs(midi); });
 const connect = () => {
   if (!navigator.requestMIDIAccess) { mtext.textContent = 'This browser can’t read MIDI. Open this page in Chrome or Edge.'; return; }
   mtext.textContent = 'Looking for MIDI…'; retry.hidden = true;
-  navigator.requestMIDIAccess().then(a => { bindInputs(a); a.onstatechange = () => bindInputs(a); })
+  navigator.requestMIDIAccess().then(a => { midi = a; bindInputs(a); a.onstatechange = () => bindInputs(a); })
     .catch(() => { dot.classList.remove('on'); mtext.textContent = 'MIDI access was blocked. Allow MIDI devices for this site, then click Connect.'; retry.hidden = false; });
 };
 retry.addEventListener('click', connect);
