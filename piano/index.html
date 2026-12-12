@@ -59,6 +59,13 @@ select:focus-visible, button:focus-visible { outline: 2px solid var(--hit); outl
 #next { font-family: var(--font-data); font-size: 13px; color: var(--ink-quiet); text-align: center; min-height: 1.5em; }
 #next b { font-weight: 600; color: var(--degree); }
 .sound { font-size: 12px; padding: 3px 8px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.toggles button { font: 500 12px var(--font-data); color: #6d6a65; background: transparent; border: 1px solid #2c2c2c; border-radius: 999px; padding: 3px 10px; }
+.toggles button[aria-pressed="true"] { color: var(--ink); border-color: #4a4a4a; }
+.seg-group { display: inline-flex; align-items: center; gap: 2px; font: 500 12px var(--font-data); color: #6d6a65; border: 1px solid #2c2c2c; border-radius: 999px; padding: 2px 4px 2px 10px; }
+.seg-group button { border: 0; padding: 1px 7px; margin: 0; }
+.seg-group button[aria-pressed="true"] { color: #0b0b0b; background: #6aa9ff; border-radius: 999px; }
+.toggles .sw { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -79,6 +86,12 @@ select:focus-visible, button:focus-visible { outline: 2px solid var(--hit); outl
       <div id="roman"></div>
       <div id="alts"></div>
       <div id="history"></div>
+      <div class="toggles">
+        <button id="tInv" aria-pressed="true"><span class="sw" style="background:#6fb7a8"></span>Inversions</button>
+        <button id="tExt" aria-pressed="true"><span class="sw" style="background:#b48cff"></span>7ths &amp; 9ths</button>
+        <span class="seg-group" role="group" aria-label="Left-hand notes"><span class="sw" style="background:#6aa9ff"></span>Left hand
+          <button data-lh="0">off</button><button data-lh="1">1</button><button data-lh="2">2</button><button data-lh="3">3</button></span>
+      </div>
     </div>
     <div class="screen wheel-box">
       <svg id="wheel" viewBox="0 0 340 340" role="img" aria-label="Circle of fifths"></svg>
@@ -224,6 +237,7 @@ keyGeom.forEach((k, i) => {
   const t = el('text', { x: k.x + k.w / 2, y: KEY_Y + k.h - (k.black ? 10 : 14), 'text-anchor': 'middle', 'font-family': css('--font-data'), 'font-size': k.black ? 9 : 11, 'font-weight': 600, 'pointer-events': 'none' }, layer);
   labelEls[i] = t;
 });
+const overlay = el('g', { 'pointer-events': 'none' });
 
 /* ---------- controls ---------- */
 const setSlider = id => { const s = sliders[id];
@@ -303,7 +317,7 @@ const roman = c => { if (!c || !c.best || state.key < 0) return '';
 /* ---------- render ---------- */
 const chordEl = document.getElementById('chord'), detailEl = document.getElementById('detail'), altsEl = document.getElementById('alts'), romanEl = document.getElementById('roman'), histEl = document.getElementById('history'), nextEl = document.getElementById('next');
 const history = [];
-let histTimer = null, lastName = '';
+let histTimer = null, lastName = '', pendingName = null;
 function render() {
   applyKeyState();
   const sounding = [...new Set([...state.held, ...state.sustained])];
@@ -321,14 +335,17 @@ function render() {
   }
   const c = detect(sounding);
   chordEl.textContent = c ? c.name : '—';
-  chordEl.classList.toggle('example', state.example);
+  chordEl.classList.toggle('example', state.example || !c);
   detailEl.textContent = c ? (state.example ? 'Example: ' : '') + c.detail + ' · ' + [...sounding].sort((a, b) => a - b).map(nameOf).join(' ') : 'Play something';
   altsEl.textContent = c && c.alts.length ? 'Also reads as ' + c.alts.slice(0, 3).join(', ') : '';
   romanEl.textContent = roman(c);
   drawWheel(c);
-  if (!state.example && c && c.best && c.name !== lastName) {
-    clearTimeout(histTimer);
-    histTimer = setTimeout(() => { lastName = c.name; history.push({ name: c.name, root: c.best.root, minor: isMinor(c.best.sym), major: isMajor(c.best.sym) }); if (history.length > 16) history.shift(); updateKey(); drawHistory(); render(); }, 160);
+  drawShapes(c, sounding);
+  // only log a chord once it has been held for a moment, so passing shapes while you lift your hand don't count
+  const nm = c && c.best && c.best.sym !== '5' ? c.name : null;
+  if (nm !== pendingName) { clearTimeout(histTimer); histTimer = null; pendingName = nm; }
+  if (nm && nm !== lastName && !histTimer) {
+    histTimer = setTimeout(() => { lastName = c.name; history.push({ name: c.name, root: c.best.root, minor: isMinor(c.best.sym), major: isMajor(c.best.sym) }); if (history.length > 16) history.shift(); updateKey(); drawHistory(); histTimer = null; render(); }, 160);
   }
 }
 const drawHistory = () => { histEl.innerHTML = ''; history.slice(-10).forEach((h, i, arr) => {
@@ -459,8 +476,13 @@ const makeSeg = (tag, i, r0, r1, label, size) => {
   return g;
 };
 CIRCLE.forEach((pc, i) => {
-  makeSeg(pc + 'M', i, R_MID, R_OUT, MAJ_LABEL.at(i), 19).addEventListener('click', () => lockKey(pc));
-  makeSeg(((pc + 9) % 12) + 'm', i, R_IN, R_MID, MIN_LABEL.at(i), 14).addEventListener('click', () => lockKey(pc));
+  const hover = (g, root, sym) => {
+    g.addEventListener('pointerenter', () => { hoverShape = { root, sym }; drawShapes(null, []); });
+    g.addEventListener('pointerleave', () => { hoverShape = null; drawShapes(null, []); });
+  };
+  const maj = makeSeg(pc + 'M', i, R_MID, R_OUT, MAJ_LABEL.at(i), 19), min = makeSeg(((pc + 9) % 12) + 'm', i, R_IN, R_MID, MIN_LABEL.at(i), 14);
+  maj.addEventListener('click', () => lockKey(pc)); min.addEventListener('click', () => lockKey(pc));
+  hover(maj, pc, ''); hover(min, (pc + 9) % 12, 'm');
 });
 const centerG = wEl('g', { style: 'cursor:pointer' });
 wEl('circle', { cx: CX, cy: CY, r: R_IN - 2, fill: '#111' }, centerG);
@@ -492,14 +514,109 @@ function drawWheel(c) {
     sgm.path.setAttribute('fill', fill); sgm.path.setAttribute('stroke', stroke); sgm.path.setAttribute('stroke-width', sw);
     sgm.t.setAttribute('fill', ink); sgm.rn.setAttribute('fill', playing ? '#1a1a1a' : inKey ? '#6fb7a8' : '#7d7973');
     sgm.rn.textContent = rn;
-    if (suggested && !playing) sgm.g.parentNode.appendChild(sgm.g);   // draw outline on top
+    if (suggested && !playing && !sgm.g.matches(':hover')) sgm.g.parentNode.appendChild(sgm.g);   // draw outline on top
   });
   cKey.textContent = key >= 0 ? keyName(key) : '?';
   cSub.textContent = key < 0 ? 'key' : state.keyLock !== null ? 'locked' : 'auto';
   nextEl.innerHTML = '';
   if (key < 0) nextEl.textContent = 'Tap a key, or play a few chords';
   else if (next.length) { nextEl.append('Next: '); next.forEach((t, i) => { if (i) nextEl.append('  '); const b = document.createElement('b');
-    const pc = parseInt(t, 10); b.textContent = (state.flat ? FLAT : SHARP)[pc] + (t.endsWith('m') ? 'm' : ''); nextEl.append(b); }); }
+    const pc = parseInt(t, 10); b.textContent = (state.flat || [3, 8, 10].includes((pc - state.key + 12) % 12) ? FLAT : SHARP)[pc] + (t.endsWith('m') ? 'm' : ''); nextEl.append(b); }); }
+}
+
+/* ---------- inversion shapes and 7ths/9ths ---------- */
+const opts = { inv: true, ext: true, lh: 1 };
+try { const o = JSON.parse(localStorage.getItem('piano.overlay') || '{}'); Object.assign(opts, o); } catch (e) {}
+const tInv = document.getElementById('tInv'), tExt = document.getElementById('tExt');
+const syncToggles = () => { tInv.setAttribute('aria-pressed', opts.inv); tExt.setAttribute('aria-pressed', opts.ext); };
+[[tInv, 'inv'], [tExt, 'ext']].forEach(([b, k]) => b.addEventListener('click', () => { opts[k] = !opts[k]; syncToggles();
+  try { localStorage.setItem('piano.overlay', JSON.stringify(opts)); } catch (e) {} render(); }));
+const lhBtns = [...document.querySelectorAll('[data-lh]')];
+const syncLh = () => lhBtns.forEach(b => b.setAttribute('aria-pressed', Number(b.dataset.lh) === opts.lh));
+lhBtns.forEach(b => b.addEventListener('click', () => { opts.lh = Number(b.dataset.lh); syncLh();
+  try { localStorage.setItem('piano.overlay', JSON.stringify(opts)); } catch (e) {} drawShapes(null, []); }));
+syncToggles(); syncLh();
+
+const triadOf = (root, sym) => {
+  if (sym === '5') return null;
+  const iv = /^dim|♭5/.test(sym) ? [0, 3, 6] : sym === 'aug' ? [0, 4, 8] : /^m(?!aj)/.test(sym) ? [0, 3, 7]
+    : /sus4/.test(sym) ? [0, 5, 7] : sym === 'sus2' ? [0, 2, 7] : [0, 4, 7];
+  return iv.map(x => (root + x) % 12);
+};
+// which 7th and 9th fit this chord: from the key when there is one, else from the chord's own quality
+const extensionsOf = (root, sym) => {
+  const minor = /^m(?!aj)/.test(sym), dim = /^dim|♭5/.test(sym);
+  if (dim || sym === 'aug') return [];
+  const out = [];
+  if (state.key >= 0) {
+    const d = (root - state.key + 12) % 12, tag = d + (minor ? 'm' : 'M');
+    const seventh = { '0M': [11, 'maj7'], '5M': [11, 'maj7'], '7M': [10, '7'], '10M': [10, '7'], '2m': [10, '7'], '4m': [10, '7'], '9m': [10, '7'] }[tag];
+    if (seventh) out.push({ pc: (root + seventh[0]) % 12, label: seventh[1] });
+    else out.push({ pc: (root + 10) % 12, label: '7' });
+    if (tag !== '4m') out.push({ pc: (root + 2) % 12, label: '9' });
+  } else {
+    out.push({ pc: (root + 10) % 12, label: '7' });
+    if (!minor) out.push({ pc: (root + 11) % 12, label: 'maj7' });
+    out.push({ pc: (root + 2) % 12, label: '9' });
+  }
+  return out;
+};
+const keyX = n => { const k = keyGeom[n - low()]; return k ? k.x + k.w / 2 : null; };
+const inRange = n => n >= low() && n <= low() + 36;
+let lastShape = null, hoverShape = null;
+function drawShapes(c, sounding) {
+  if (c && c.best && sounding.length) lastShape = { root: c.best.root, sym: c.best.sym, voicing: [...sounding].sort((a, b) => a - b) };
+  overlay.innerHTML = '';
+  const shape = hoverShape || lastShape;
+  if (!shape) return;
+  const { root, sym } = shape, voicing = shape.voicing || [];
+  // the right hand is the top three notes of what you played; a hovered chord is shown in the middle of the keyboard
+  const hand = voicing.slice(-3), centre = hand.length ? hand.reduce((a, b) => a + b, 0) / hand.length : low() + 17;
+  if (opts.lh) {
+    const r = low() + ((root - low() % 12 + 12) % 12);
+    const lhNotes = [[], [[r, 'R']], [[r, 'R'], [r + 12, 'R']], [[r, 'R'], [r + 7, '5'], [r + 12, 'R']]].at(opts.lh);
+    lhNotes.forEach(([n, label]) => {
+      if (!inRange(n) || voicing.includes(n)) return;
+      const k = keyGeom[n - low()], x = k.x + k.w / 2, y = KEY_Y + (k.black ? 62 : 126);
+      el('circle', { cx: x, cy: y, r: 9, fill: '#6aa9ff', 'fill-opacity': .25, stroke: '#6aa9ff', 'stroke-width': 1.5 }, overlay);
+      const t = el('text', { x, y: y + 3.5, 'text-anchor': 'middle', 'font-family': css('--font-data'), 'font-size': 10, 'font-weight': 700, fill: k.black ? '#d6e6ff' : '#1d4f9a' }, overlay);
+      t.textContent = label;
+    });
+  }
+  const triad = triadOf(root, sym);
+  if (opts.inv && triad) {
+    const ROWS = [[112, 'Root'], [126, '1st'], [140, '2nd']];
+    ROWS.forEach(([y, label], k) => {
+      const order = [triad.at(k), triad.at((k + 1) % 3), triad.at((k + 2) % 3)];
+      let best = null;
+      for (let n = low(); n <= low() + 36; n++) {
+        if (n % 12 !== order[0]) continue;
+        const notes = [n]; for (let j = 1; j < 3; j++) { let m = notes.at(-1) + 1; while (m % 12 !== order[j]) m++; notes.push(m); }
+        if (!notes.every(inRange)) continue;
+        const dist = Math.abs(notes.reduce((a, b) => a + b, 0) / 3 - centre);
+        if (!best || dist < best.dist) best = { notes, dist };
+      }
+      if (!best) return;
+      const playing = best.notes.every(n => voicing.includes(n));
+      const col = playing ? '#ffb347' : '#6fb7a8';
+      const xs = best.notes.map(keyX);
+      el('line', { x1: xs.at(0), x2: xs.at(-1), y1: y, y2: y, stroke: col, 'stroke-width': 1.5, opacity: .55 }, overlay);
+      xs.forEach(x => el('circle', { cx: x, cy: y, r: 4.2, fill: col }, overlay));
+      const t = el('text', { x: xs.at(0) - 9, y: y + 3.5, 'text-anchor': 'end', 'font-family': css('--font-data'), 'font-size': 10, 'font-weight': 600, fill: col }, overlay);
+      t.textContent = label;
+    });
+  }
+  if (opts.ext) {
+    extensionsOf(root, sym).forEach(({ pc, label }) => {
+      let n = null;
+      for (let m = low(); m <= low() + 36; m++) if (m % 12 === pc && (n === null || Math.abs(m - centre) < Math.abs(n - centre))) n = m;
+      if (n === null || voicing.includes(n)) return;
+      const k = keyGeom[n - low()], x = k.x + k.w / 2, y = KEY_Y + (k.black ? 88 : 150);
+      el('circle', { cx: x, cy: y, r: label === 'maj7' ? 12 : 10, fill: '#b48cff', 'fill-opacity': .22, stroke: '#b48cff', 'stroke-width': 1.5 }, overlay);
+      const t = el('text', { x, y: y + 3.5, 'text-anchor': 'middle', 'font-family': css('--font-data'), 'font-size': label === 'maj7' ? 8.5 : 10.5, 'font-weight': 700, fill: k.black ? '#e4d6ff' : '#5b34b0' }, overlay);
+      t.textContent = label === 'maj7' ? 'M7' : label;
+    });
+  }
 }
 
 const soundBtn = document.getElementById('soundBtn');
