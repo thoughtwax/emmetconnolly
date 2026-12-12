@@ -28,14 +28,15 @@ body { font-family: var(--font-body); font-size: 15px; line-height: 1.5; -webkit
 .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 20px; }
 h1 { font-family: var(--font-hw); font-weight: 600; font-size: 28px; letter-spacing: .02em; margin: 0; text-wrap: balance; }
-.status button { font-size: 12px; padding: 3px 10px; }
+.status button, .status select { font-size: 12px; padding: 3px 8px; }
+.dot.hit { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
 [hidden] { display: none !important; }
 .status { font-family: var(--font-data); font-size: 12px; color: var(--ink-quiet); display: flex; align-items: center; gap: 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
 .dot.on { background: #4cd07a; box-shadow: 0 0 8px #4cd07a; }
 .device-scroll { overflow-x: auto; border-radius: 10px; }
 #device { display: block; width: 100%; min-width: 720px; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
-.readout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px; }
+.readout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 760px) { .readout { grid-template-columns: minmax(0, 1fr); } }
 .screen { background: #0b0b0b; border: 1px solid #2a2a2a; border-radius: 10px; padding: 20px 22px; display: grid; gap: 6px; min-width: 0; }
 .label { font-family: var(--font-hw); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-quiet); }
@@ -49,11 +50,15 @@ h1 { font-family: var(--font-hw); font-weight: 600; font-size: 28px; letter-spac
 select, button { font: 500 14px var(--font-body); color: var(--ink); background: #1f1f20; border: 1px solid #3a3a3a; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
 button[aria-pressed="true"] { border-color: var(--degree); color: var(--degree); }
 select:focus-visible, button:focus-visible { outline: 2px solid var(--hit); outline-offset: 2px; }
-#history { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; }
-.chip { font-family: var(--font-data); font-size: 13px; padding: 4px 10px; border-radius: 4px; background: #1f1f20; border: 1px solid #333; }
-.chip:last-child { border-color: var(--hit); color: var(--hit); }
-.note { font-size: 13px; color: var(--ink-quiet); max-width: 68ch; }
-kbd { font-family: var(--font-data); font-size: 12px; background: #222; border: 1px solid #3a3a3a; border-radius: 3px; padding: 0 5px; }
+#history { font-family: var(--font-data); font-size: 13px; color: #6d6a65; min-height: 1.5em; margin-top: 14px; overflow-wrap: anywhere; }
+#history b { font-weight: 400; color: var(--ink-quiet); }
+.wheel-box { align-content: start; justify-items: center; }
+#wheel { width: 100%; max-width: 340px; height: auto; display: block; user-select: none; -webkit-user-select: none; }
+#wheel .seg { cursor: pointer; }
+#wheel .seg:hover path { filter: brightness(1.35); }
+#next { font-family: var(--font-data); font-size: 13px; color: var(--ink-quiet); text-align: center; min-height: 1.5em; }
+#next b { font-weight: 600; color: var(--degree); }
+.sound { font-size: 12px; padding: 3px 8px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -62,39 +67,24 @@ kbd { font-family: var(--font-data); font-size: 12px; background: #222; border: 
 <div class="wrap">
   <header>
     <h1>Reface CP · Live</h1>
-    <div class="status"><span class="dot" id="midiDot"></span><span id="midiText">Looking for MIDI…</span><button id="midiRetry" hidden>Connect</button></div>
+    <div class="status"><span class="dot" id="midiDot"></span><span id="midiText">Looking for MIDI…</span><select id="midiIn" aria-label="MIDI input" hidden></select><button id="midiRetry" hidden>Connect</button><button id="soundBtn" class="sound" aria-pressed="false">Sound off</button></div>
   </header>
 
   <div class="device-scroll"><svg id="device" viewBox="0 0 1024 350" role="img" aria-label="Yamaha Reface CP, top view, keys light up as you play"></svg></div>
 
   <div class="readout">
     <div class="screen" aria-live="polite">
-      <span class="label">You're playing</span>
-      <div id="chord" class="example">C/E</div>
-      <div id="detail">C major, 1st inversion · E3 G3 C4</div>
+      <div id="chord">—</div>
+      <div id="detail">Play something</div>
       <div id="roman"></div>
       <div id="alts"></div>
+      <div id="history"></div>
     </div>
-    <div class="side">
-      <div class="screen">
-        <span class="label">Key lens</span>
-        <div class="row">
-          <select id="keySel" aria-label="Song key">
-            <option value="-1">Off</option>
-          </select>
-          <button id="soundBtn" aria-pressed="false">App sound off</button>
-        </div>
-        <p class="note">Pick a key and every key on the keyboard shows its scale degree. Chords also show as Roman numerals.</p>
-      </div>
-      <div class="screen">
-        <span class="label">Last chords</span>
-        <div id="history"></div>
-      </div>
+    <div class="screen wheel-box">
+      <svg id="wheel" viewBox="0 0 340 340" role="img" aria-label="Circle of fifths"></svg>
+      <div id="next"></div>
     </div>
   </div>
-
-  <p class="note">Plug the Reface CP into this computer over USB and play. Use Chrome or Edge, and click Allow if the browser asks to use MIDI devices. Hold the sustain pedal and the held notes stay in the chord. Moving the CP's OCT slider moves the on-screen keys with it.</p>
-  <p class="note">No keyboard to hand? Click the keys, or use the computer keys <kbd>A</kbd>–<kbd>;</kbd> (with <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>P</kbd> for the black keys). Note names use middle C = C4; Yamaha's manual calls the same key C3.</p>
 </div>
 
 <script>
@@ -110,7 +100,7 @@ const KEYS = [['C',0,0],['G',7,0],['D',2,0],['A',9,0],['E',4,0],['F',5,1],['B♭
 const DEG = ['1','♭2','2','♭3','3','4','♯4','5','♭6','6','♭7','7'];
 const DIATONIC = new Set([0,2,4,5,7,9,11]);
 
-const state = { oct: 0, held: new Set([52,55,60]), sustained: new Set(), pedal: false, example: true, key: -1, flat: false, sound: false,
+const state = { oct: 0, held: new Set(), sustained: new Set(), pedal: false, example: false, key: -1, keyLock: null, flat: false, sound: false,
   type: 0, knobs: { vol: .7, drive: .2, tremD: .35, tremR: .5, choD: 0, choS: .4, dlyD: .15, dlyT: .45, rev: .3 },
   sw: { trem: 0, cho: 0, dly: 1 } };
 const low = () => 48 + 12 * state.oct;
@@ -311,10 +301,11 @@ const roman = c => { if (!c || !c.best || state.key < 0) return '';
   return r + suffix; };
 
 /* ---------- render ---------- */
-const chordEl = document.getElementById('chord'), detailEl = document.getElementById('detail'), altsEl = document.getElementById('alts'), romanEl = document.getElementById('roman'), histEl = document.getElementById('history');
+const chordEl = document.getElementById('chord'), detailEl = document.getElementById('detail'), altsEl = document.getElementById('alts'), romanEl = document.getElementById('roman'), histEl = document.getElementById('history'), nextEl = document.getElementById('next');
 const history = [];
 let histTimer = null, lastName = '';
 function render() {
+  applyKeyState();
   const sounding = [...new Set([...state.held, ...state.sustained])];
   const chordPcs = new Set(sounding.map(n => n % 12));
   for (let i = 0; i < 37; i++) {
@@ -334,12 +325,15 @@ function render() {
   detailEl.textContent = c ? (state.example ? 'Example: ' : '') + c.detail + ' · ' + [...sounding].sort((a, b) => a - b).map(nameOf).join(' ') : 'Play something';
   altsEl.textContent = c && c.alts.length ? 'Also reads as ' + c.alts.slice(0, 3).join(', ') : '';
   romanEl.textContent = roman(c);
+  drawWheel(c);
   if (!state.example && c && c.best && c.name !== lastName) {
     clearTimeout(histTimer);
-    histTimer = setTimeout(() => { lastName = c.name; history.push(c.name); if (history.length > 10) history.shift(); drawHistory(); }, 160);
+    histTimer = setTimeout(() => { lastName = c.name; history.push({ name: c.name, root: c.best.root, minor: isMinor(c.best.sym), major: isMajor(c.best.sym) }); if (history.length > 16) history.shift(); updateKey(); drawHistory(); render(); }, 160);
   }
 }
-const drawHistory = () => { histEl.innerHTML = ''; history.forEach(h => { const s = document.createElement('span'); s.className = 'chip'; s.textContent = h; histEl.appendChild(s); }); };
+const drawHistory = () => { histEl.innerHTML = ''; history.slice(-10).forEach((h, i, arr) => {
+  if (i) histEl.append('  ');
+  if (i === arr.length - 1) { const b = document.createElement('b'); b.textContent = h.name; histEl.append(b); } else histEl.append(h.name); }); };
 
 /* ---------- sound (off by default: the CP makes its own) ---------- */
 let ctx = null; const voices = new Map();
@@ -385,28 +379,131 @@ const onMessage = m => { const [st, d1, d2] = m.data, cmd = st & 0xf0;
   else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
   else if (cmd === 0xb0 && d1 === 64) pedal(d2 >= 64);
   else if (cmd === 0xb0 && (d1 === 120 || d1 === 123)) { state.held.clear(); state.sustained.clear(); render(); } };
-const bindInputs = access => { const names = [];
-  access.inputs.forEach(inp => { names.push(inp.name); inp.onmidimessage = onMessage; });
+const inSel = document.getElementById('midiIn');
+let midi = null, pulseTimer = null;
+const pulse = () => { dot.classList.add('hit'); clearTimeout(pulseTimer); pulseTimer = setTimeout(() => dot.classList.remove('hit'), 120); };
+const savedInput = () => { try { return localStorage.getItem('piano.input'); } catch (e) { return null; } };
+const bindInputs = access => {
+  const inputs = [...access.inputs.values()];
+  const names = inputs.map(i => i.name);
   const cp = names.find(n => /reface/i.test(n));
+  // keep the user's choice if that input is still there, else prefer the CP, else listen to everything
+  let pick = inSel.value || savedInput();
+  if (!pick || (pick !== '*' && !names.includes(pick))) pick = cp || '*';
+  if (cp && !savedInput() && pick === '*') pick = cp;
+  inSel.innerHTML = '';
+  [['*', 'All inputs'], ...names.map(n => [n, n])].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; inSel.appendChild(o); });
+  inSel.value = pick; inSel.hidden = names.length === 0;
+  inputs.forEach(inp => { inp.onmidimessage = (pick === '*' || inp.name === pick) ? (m => { pulse(); onMessage(m); }) : null; });
   dot.classList.toggle('on', names.length > 0);
-  mtext.textContent = cp ? 'Connected: ' + cp : names.length ? 'Connected: ' + names.join(', ') : 'No MIDI keyboard found. Plug the CP in over USB.'; };
+  mtext.textContent = !names.length ? 'No MIDI devices found. Plug the CP in over USB and switch it on.'
+    : cp ? 'Listening to' : 'Reface CP not found. Listening to';
+};
+inSel.addEventListener('change', () => { try { localStorage.setItem('piano.input', inSel.value); } catch (e) {} if (midi) bindInputs(midi); });
 const connect = () => {
   if (!navigator.requestMIDIAccess) { mtext.textContent = 'This browser can’t read MIDI. Open this page in Chrome or Edge.'; return; }
   mtext.textContent = 'Looking for MIDI…'; retry.hidden = true;
-  navigator.requestMIDIAccess().then(a => { bindInputs(a); a.onstatechange = () => bindInputs(a); })
+  navigator.requestMIDIAccess().then(a => { midi = a; bindInputs(a); a.onstatechange = () => bindInputs(a); })
     .catch(() => { dot.classList.remove('on'); mtext.textContent = 'MIDI access was blocked. Allow MIDI devices for this site, then click Connect.'; retry.hidden = false; });
 };
 retry.addEventListener('click', connect);
 connect();
 
 // key lens + sound
-const keySel = document.getElementById('keySel');
-KEYS.forEach(([n, pc, fl]) => { const o = document.createElement('option'); o.value = pc + ':' + fl; o.textContent = n + ' major'; keySel.appendChild(o); });
-const applyKey = v => { if (v === '-1') { state.key = -1; state.flat = false; } else { const [pc, fl] = v.split(':').map(Number); state.key = pc; state.flat = !!fl; } render(); };
-keySel.addEventListener('change', () => { applyKey(keySel.value); try { localStorage.setItem('piano.key', keySel.value); } catch (e) {} });
-try { const saved = localStorage.getItem('piano.key'); if (saved && [...keySel.options].some(o => o.value === saved)) { keySel.value = saved; applyKey(saved); } } catch (e) {}
+/* ---------- circle of fifths ---------- */
+const MAJ_SYMS = new Set(['', '7', 'maj7', '6', 'add9', '9', 'maj9', 'sus4', 'sus2', '7sus4', '5']);
+const MIN_SYMS = new Set(['m', 'm7', 'm6', 'm9', 'm(add9)']);
+const isMajor = sym => MAJ_SYMS.has(sym), isMinor = sym => MIN_SYMS.has(sym);
+const FLAT_KEYS = new Set([5, 10, 3, 8, 1, 6]);
+const keyName = pc => (FLAT_KEYS.has(pc) ? FLAT : SHARP)[pc];
+const CIRCLE = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];                 // C G D A E B F#/Gb Db Ab Eb Bb F
+const MAJ_LABEL = ['C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'D♭', 'A♭', 'E♭', 'B♭', 'F'];
+const MIN_LABEL = ['Am', 'Em', 'Bm', 'F♯m', 'C♯m', 'G♯m', 'E♭m', 'B♭m', 'Fm', 'Cm', 'Gm', 'Dm'];
+// where pop and rock chords usually go next, by scale degree ('M' major, 'm' minor)
+const NEXT = { '0M': ['5M', '7M', '9m', '10M'], '2m': ['7M', '5M'], '4m': ['9m', '5M'], '5M': ['0M', '7M', '2m'],
+  '7M': ['0M', '9m', '5M'], '9m': ['5M', '2m', '7M'], '10M': ['5M', '0M'], '3M': ['10M', '5M'], '8M': ['10M', '0M'] };
+const DIATONIC_CHORDS = { '0M': 'I', '2m': 'ii', '4m': 'iii', '5M': 'IV', '7M': 'V', '9m': 'vi' };
+
+// guess the key from recent chords: the major key that holds the most of them, favouring a tonic that appears
+let autoKey = -1;
+const updateKey = () => {
+  const recent = history.slice(-8);
+  if (!recent.length) { autoKey = -1; return; }
+  let best = -1, bestScore = -1;
+  for (let k = 0; k < 12; k++) {
+    let score = 0;
+    recent.forEach((h, i) => { const d = (h.root - k + 12) % 12, tag = d + (h.minor ? 'm' : h.major ? 'M' : '?');
+      if (DIATONIC_CHORDS[tag]) score += 10 + i * .1; if (tag === '0M') score += 3; if (tag === '10M') score += 4; });
+    if (score > bestScore) { bestScore = score; best = k; }
+  }
+  autoKey = best;
+};
+const applyKeyState = () => { state.key = state.keyLock ?? autoKey; state.flat = state.key >= 0 && FLAT_KEYS.has(state.key); };
+
+const wheel = document.getElementById('wheel');
+const wEl = (tag, attrs, parent = wheel) => el(tag, attrs, parent);
+const CX = 170, CY = 170, R_OUT = 160, R_MID = 112, R_IN = 70;
+const arc = (r0, r1, i) => { const a0 = (i * 30 - 15 - 90) * Math.PI / 180, a1 = (i * 30 + 15 - 90) * Math.PI / 180;
+  const p = (r, a) => `${CX + r * Math.cos(a)} ${CY + r * Math.sin(a)}`;
+  return `M${p(r1, a0)} A${r1} ${r1} 0 0 1 ${p(r1, a1)} L${p(r0, a1)} A${r0} ${r0} 0 0 0 ${p(r0, a0)} Z`; };
+const mid = (r, i) => { const a = (i * 30 - 90) * Math.PI / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; };
+const segs = {};
+const makeSeg = (tag, i, r0, r1, label, size) => {
+  const g = wEl('g', { class: 'seg' });
+  const path = wEl('path', { d: arc(r0, r1, i), stroke: '#0b0b0b', 'stroke-width': 2 }, g);
+  const [x, y] = mid((r0 + r1) / 2, i);
+  const t = wEl('text', { x, y: y + 1, 'text-anchor': 'middle', 'font-family': 'Barlow Condensed, Arial Narrow, sans-serif', 'font-size': size, 'font-weight': 600, 'pointer-events': 'none' }, g);
+  t.textContent = label;
+  const rn = wEl('text', { x, y: y + size * .85, 'text-anchor': 'middle', 'font-family': 'Barlow Condensed, Arial Narrow, sans-serif', 'font-size': 11, 'font-weight': 600, 'pointer-events': 'none' }, g);
+  segs[tag] = { g, path, t, rn, i };
+  return g;
+};
+CIRCLE.forEach((pc, i) => {
+  makeSeg(pc + 'M', i, R_MID, R_OUT, MAJ_LABEL.at(i), 19).addEventListener('click', () => lockKey(pc));
+  makeSeg(((pc + 9) % 12) + 'm', i, R_IN, R_MID, MIN_LABEL.at(i), 14).addEventListener('click', () => lockKey(pc));
+});
+const centerG = wEl('g', { style: 'cursor:pointer' });
+wEl('circle', { cx: CX, cy: CY, r: R_IN - 2, fill: '#111' }, centerG);
+const cKey = wEl('text', { x: CX, y: CY + 2, 'text-anchor': 'middle', 'font-family': 'Barlow Condensed, Arial Narrow, sans-serif', 'font-size': 26, 'font-weight': 700, fill: '#ece9e4' }, centerG);
+const cSub = wEl('text', { x: CX, y: CY + 20, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace', 'font-size': 10, fill: '#7d7973' }, centerG);
+centerG.addEventListener('click', () => lockKey(null));
+function lockKey(pc) { state.keyLock = pc === state.keyLock ? null : pc; try { localStorage.setItem('piano.keyLock', state.keyLock === null ? '' : String(state.keyLock)); } catch (e) {} render(); }
+try { const v = localStorage.getItem('piano.keyLock'); if (v) state.keyLock = Number(v); } catch (e) {}
+
+function drawWheel(c) {
+  applyKeyState();
+  const key = state.key;
+  const playingTag = c && c.best ? c.best.root + (isMinor(c.best.sym) ? 'm' : isMajor(c.best.sym) ? 'M' : '?') : null;
+  let next = [];
+  if (key >= 0 && playingTag) { const d = (c.best.root - key + 12) % 12, dtag = d + playingTag.slice(-1);
+    next = (NEXT[dtag] || ['0M', '7M']).map(t => ((parseInt(t, 10) + key) % 12) + t.slice(-1)); }
+  else if (key >= 0 && history.length) { const h = history.at(-1), d = (h.root - key + 12) % 12, dtag = d + (h.minor ? 'm' : 'M');
+    next = (NEXT[dtag] || ['0M', '7M']).map(t => ((parseInt(t, 10) + key) % 12) + t.slice(-1)); }
+  const nextSet = new Set(next);
+  Object.entries(segs).forEach(([tag, sgm]) => {
+    const pc = parseInt(tag, 10), minor = tag.endsWith('m');
+    const d = key >= 0 ? (pc - key + 12) % 12 : -1, rn = key >= 0 ? (DIATONIC_CHORDS[d + (minor ? 'm' : 'M')] || (d === 10 && !minor ? '♭VII' : '')) : '';
+    const inKey = rn && rn !== '♭VII', playing = tag === playingTag, suggested = nextSet.has(tag);
+    let fill = minor ? '#171717' : '#1d1d1d', ink = '#5c5954', stroke = '#0b0b0b', sw = 2;
+    if (inKey) { fill = minor ? '#1f2a28' : '#243330'; ink = '#cfe7e1'; }
+    if (rn === '♭VII') ink = '#9a958d';
+    if (suggested) { stroke = '#6fb7a8'; sw = 2.5; ink = '#ffffff'; }
+    if (playing) { fill = '#ffb347'; ink = '#1a1a1a'; stroke = '#0b0b0b'; sw = 2; }
+    sgm.path.setAttribute('fill', fill); sgm.path.setAttribute('stroke', stroke); sgm.path.setAttribute('stroke-width', sw);
+    sgm.t.setAttribute('fill', ink); sgm.rn.setAttribute('fill', playing ? '#1a1a1a' : inKey ? '#6fb7a8' : '#7d7973');
+    sgm.rn.textContent = rn;
+    if (suggested && !playing) sgm.g.parentNode.appendChild(sgm.g);   // draw outline on top
+  });
+  cKey.textContent = key >= 0 ? keyName(key) : '?';
+  cSub.textContent = key < 0 ? 'key' : state.keyLock !== null ? 'locked' : 'auto';
+  nextEl.innerHTML = '';
+  if (key < 0) nextEl.textContent = 'Tap a key, or play a few chords';
+  else if (next.length) { nextEl.append('Next: '); next.forEach((t, i) => { if (i) nextEl.append('  '); const b = document.createElement('b');
+    const pc = parseInt(t, 10); b.textContent = (state.flat ? FLAT : SHARP)[pc] + (t.endsWith('m') ? 'm' : ''); nextEl.append(b); }); }
+}
+
 const soundBtn = document.getElementById('soundBtn');
-soundBtn.addEventListener('click', () => { state.sound = !state.sound; soundBtn.setAttribute('aria-pressed', state.sound); soundBtn.textContent = state.sound ? 'App sound on' : 'App sound off'; });
+soundBtn.addEventListener('click', () => { state.sound = !state.sound; soundBtn.setAttribute('aria-pressed', state.sound); soundBtn.textContent = state.sound ? 'Sound on' : 'Sound off'; });
 
 refreshPanel(); render();
 })();
